@@ -283,14 +283,24 @@ router.post('/calls/log', protectCustomer, async (req, res) => {
 // @desc    Submit therapist registration from app (pending admin approval)
 router.post('/therapist-apply', async (req, res) => {
   try {
-    const { name, title, experience, qualification, languages, specialization, startingPrice, about, profilePhoto } = req.body;
+    const { name, title, experience, qualification, languages, specialization, startingPrice, about, profilePhoto, email, password, phone } = req.body;
     if (!name || !title) {
       return res.status(400).json({ success: false, message: 'Name and professional title are required' });
+    }
+
+    if (email) {
+      const existing = await Therapist.findOne({ email: email.trim().toLowerCase() });
+      if (existing) {
+        return res.status(400).json({ success: false, message: 'A therapist account with this email already exists' });
+      }
     }
 
     const therapist = await Therapist.create({
       name: name.trim(),
       title: title.trim(),
+      email: email ? email.trim().toLowerCase() : undefined,
+      password: password || undefined,
+      phone: phone || '',
       experience: experience || '1+ Years',
       qualification: qualification || '',
       languages: Array.isArray(languages) ? languages : ['Hindi', 'English'],
@@ -308,10 +318,10 @@ router.post('/therapist-apply', async (req, res) => {
       data: therapist
     });
   } catch (err) {
-    console.error('Razorpay order error:', err);
+    console.error('Therapist apply error:', err);
     res.status(500).json({
       success: false,
-      message: err.error?.description || err.message || 'Could not create Razorpay order'
+      message: err.message || 'Could not submit therapist application'
     });
   }
 });

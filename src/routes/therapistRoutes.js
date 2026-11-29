@@ -216,6 +216,106 @@ router.put('/:id', protectAdmin, async (req, res) => {
   }
 });
 
+const jwt = require('jsonwebtoken');
+
+// Generate JWT token for therapist
+const generateTherapistToken = (id) => {
+  return jwt.sign({ id, role: 'therapist' }, process.env.JWT_SECRET, {
+    expiresIn: '30d'
+  });
+};
+
+// Middleware: Protect therapist routes
+const protectTherapist = async (req, res, next) => {
+  try {
+    let token;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+      token = req.headers.authorization.split(' ')[1];
+    }
+    if (!token) {
+      return res.status(401).json({ success: false, message: 'Not authorized, no token' });
+    }
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const therapist = await Therapist.findById(decoded.id);
+    if (!therapist) {
+      return res.status(401).json({ success: false, message: 'Therapist account not found' });
+    }
+    req.therapist = therapist;
+    next();
+  } catch (err) {
+    return res.status(401).json({ success: false, message: 'Invalid or expired therapist token' });
+  }
+};
+
+// @route   POST /api/therapists/auth/login
+// @desc    Therapist login with Email & Password
+router.post('/auth/login', async (req, res) => {
+  try {
+    const { email, password, fcmToken } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: 'Email and password are required' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const therapist = await Therapist.findOne({ email: cleanEmail }).select('+password');
+
+    if (!therapist) {
+      return res.status(401).json({ success: false, message: 'No therapist account found with this email' });
+    }
+
+    if (!therapist.password) {
+      return res.status(401).json({
+        success: false,
+        message: 'Account password not set. Please contact admin or register.'
+      });
+    }
+
+    const isMatch = await therapist.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Incorrect password' });
+    }
+
+    if (fcmToken) {
+      therapist.fcmToken = fcmToken;
+      await therapist.save();
+    }
+
+    const token = generateTherapistToken(therapist._id);
+    const therapistObj = therapist.toObject();
+    delete therapistObj.password;
+
+    res.json({
+      success: true,
+      token,
+      role: 'therapist',
+      therapist: therapistObj
+    });
+  } catch (err) {
+    console.error('Therapist login error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   GET /api/therapists/auth/me
+// @desc    Get current logged in therapist profile
+router.get('/auth/me', protectTherapist, async (req, res) => {
+  res.json({ success: true, therapist: req.therapist });
+});
+
+// @route   PUT /api/therapists/auth/status
+// @desc    Toggle therapist online/active availability
+router.put('/auth/status', protectTherapist, async (req, res) => {
+  try {
+    const { isActive, availability } = req.body;
+    if (typeof isActive === 'boolean') req.therapist.isActive = isActive;
+    if (availability) req.therapist.availability = availability;
+    await req.therapist.save();
+    res.json({ success: true, therapist: req.therapist });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // @route   DELETE /api/therapists/:id
 // @desc    Delete therapist (Admin)
 router.delete('/:id', protectAdmin, async (req, res) => {

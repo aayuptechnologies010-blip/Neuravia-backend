@@ -94,6 +94,26 @@ const therapistSchema = new mongoose.Schema({
     type: String,
     default: '500+ Sessions Completed'
   },
+  // Credentials & Account
+  email: {
+    type: String,
+    trim: true,
+    lowercase: true,
+    sparse: true
+  },
+  password: {
+    type: String,
+    select: false
+  },
+  phone: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  fcmToken: {
+    type: String,
+    default: ''
+  },
   // 18. Verified Badge
   isVerified: {
     type: Boolean,
@@ -118,8 +138,13 @@ const therapistSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-// Auto-sync legacy fields before saving
-therapistSchema.pre('save', function() {
+// Hash password before saving if modified
+therapistSchema.pre('save', async function() {
+  if (this.isModified('password') && this.password) {
+    const bcrypt = require('bcryptjs');
+    const salt = await bcrypt.genSalt(10);
+    this.password = await bcrypt.hash(this.password, salt);
+  }
   if (!this.bio && this.about) {
     this.bio = this.about;
   }
@@ -130,5 +155,11 @@ therapistSchema.pre('save', function() {
     this.about = this.bio;
   }
 });
+
+// Compare password method
+therapistSchema.methods.matchPassword = async function(enteredPassword) {
+  const bcrypt = require('bcryptjs');
+  return await bcrypt.compare(enteredPassword, this.password);
+};
 
 module.exports = mongoose.model('Therapist', therapistSchema);
