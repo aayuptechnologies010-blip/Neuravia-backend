@@ -868,24 +868,45 @@ router.put('/notifications/:id/read', async (req, res) => {
 });
 
 // @route   POST /api/customer/notifications/broadcast
-// @desc    Admin broadcast custom offer/notification via FCM + DB
+// @desc    Admin send notification to: All, Specific Customer, or Specific Therapist via FCM + DB
 router.post('/notifications/broadcast', async (req, res) => {
   try {
-    const { title, body, type } = req.body;
+    const { title, body, type, recipientTarget, targetCustomerId, targetTherapistId } = req.body;
     if (!title || !body) {
       return res.status(400).json({ success: false, message: 'Title and body are required' });
     }
-    const notif = await createAndBroadcastNotification({
-      title,
-      body,
-      type: type || 'offer'
-    });
-    res.status(201).json({ success: true, data: notif });
+
+    let notif;
+    if (recipientTarget === 'single_therapist' && targetTherapistId) {
+      notif = await sendNotificationToTherapist({
+        therapistId: targetTherapistId,
+        title,
+        body,
+        type: type || 'therapist',
+        targetId: targetTherapistId
+      });
+    } else if (recipientTarget === 'single_customer' && targetCustomerId) {
+      notif = await sendNotificationToCustomer({
+        customerId: targetCustomerId,
+        title,
+        body,
+        type: type || 'offer'
+      });
+    } else {
+      // Broadcast to all
+      notif = await createAndBroadcastNotification({
+        title,
+        body,
+        type: type || 'offer'
+      });
+    }
+
+    res.status(201).json({ success: true, data: notif, message: 'Notification sent successfully' });
   } catch (err) {
-    console.error('Razorpay order error:', err);
+    console.error('Notification dispatch error:', err);
     res.status(500).json({
       success: false,
-      message: err.error?.description || err.message || 'Could not create Razorpay order'
+      message: err.message || 'Could not send notification'
     });
   }
 });
