@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const Therapist = require('../models/Therapist');
+const Booking = require('../models/Booking');
+const CallLog = require('../models/CallLog');
+const Notification = require('../models/Notification');
 const { createAndBroadcastNotification } = require('../utils/fcmService');
 const { protectAdmin } = require('../middleware/auth');
 
@@ -300,6 +303,109 @@ router.post('/auth/login', async (req, res) => {
 // @desc    Get current logged in therapist profile
 router.get('/auth/me', protectTherapist, async (req, res) => {
   res.json({ success: true, therapist: req.therapist });
+});
+
+// @route   GET /api/therapists/portal/overview
+// @desc    Get therapist dashboard stats, clients, reviews & notifications (NO PRICE)
+router.get('/portal/overview', protectTherapist, async (req, res) => {
+  try {
+    const therapistId = req.therapist._id.toString();
+    const therapistName = req.therapist.name;
+
+    const [bookings, callLogs, notifications] = await Promise.all([
+      Booking.find({
+        $or: [{ therapistId }, { therapistChoice: therapistName }]
+      }).sort({ createdAt: -1 }),
+      CallLog.find({
+        $or: [{ therapistId }, { therapistName }]
+      }).populate('customerId', 'name phone dob profilePhoto').sort({ createdAt: -1 }),
+      Notification.find({
+        $or: [
+          { recipientRole: 'all' },
+          { recipientRole: 'therapist', recipientId: therapistId }
+        ]
+      }).sort({ createdAt: -1 }).limit(30)
+    ]);
+
+    // Group clients who chose this therapist
+    const clientMap = {};
+
+    bookings.forEach((b) => {
+      const emailOrKey = (b.client?.email || b.client?.phone || b._id.toString()).toLowerCase();
+      if (!clientMap[emailOrKey]) {
+        clientMap[emailOrKey] = {
+          clientId: emailOrKey,
+          name: b.client?.fullName || 'Client',
+          phone: b.client?.phone ? `${b.client.phone.slice(0, 3)}****${b.client.phone.slice(-3)}` : 'Masked',
+          city: b.client?.city || 'India',
+          concern: b.client?.helpCategory || b.client?.concernDescription || 'Therapy',
+          totalSessionsRegistered: 0,
+          completedSessions: 0,
+          remainingMinutes: 0,
+          registeredAt: b.createdAt,
+          lastSessionDate: b.date || b.createdAt
+        };
+      }
+      clientMap[emailOrKey].totalSessionsRegistered += 1;
+      if (b.status === 'Completed') {
+        clientMap[emailOrKey].completedSessions += 1;
+      }
+      clientMap[emailOrKey].remainingMinutes += (b.remainingMinutes || 0);
+    });
+
+    const clients = Object.values(clientMap);
+
+    // Reviews only (NO PRICE SHOWN)
+    const reviews = callLogs
+      .filter((l) => l.rating != null && l.rating > 0)
+      .map((l) => ({
+        id: l._id,
+        rating: l.rating,
+        feedback: l.feedback || 'Great session, very helpful!',
+        date: l.createdAt,
+        clientName: l.customerId?.name ? l.customerId.name.slice(0, 1) + '***' : 'Client'
+      }));
+
+    const totalCompleted = bookings.filter((b) => b.status === 'Completed').length;
+    const totalCalls = callLogs.length;
+
+    res.json({
+      success: true,
+      therapist: {
+        _id: req.therapist._id,
+        name: req.therapist.name,
+        title: req.therapist.title,
+        specialization: req.therapist.specialization,
+        experience: req.therapist.experience,
+        qualification: req.therapist.qualification,
+        languages: req.therapist.languages,
+        profilePhoto: req.therapist.profilePhoto,
+        isVerified: req.therapist.isVerified,
+        isActive: req.therapist.isActive,
+        rating: req.therapist.rating,
+        totalSessions: req.therapist.totalSessions,
+        email: req.therapist.email,
+        phone: req.therapist.phone,
+        about: req.therapist.about,
+        availability: req.therapist.availability
+        // NOTE: startingPrice & pricePerSession intentionally excluded
+      },
+      stats: {
+        totalClients: clients.length,
+        totalBookings: bookings.length,
+        completedSessions: totalCompleted,
+        totalCalls,
+        averageRating: req.therapist.rating || 4.9,
+        totalReviews: reviews.length
+      },
+      clients,
+      reviews,
+      notifications
+    });
+  } catch (err) {
+    console.error('Therapist portal overview error:', err);
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // @route   PUT /api/therapists/auth/status

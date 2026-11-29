@@ -2,6 +2,7 @@ const { initializeApp, cert, getApps } = require('firebase-admin/app');
 const { getMessaging } = require('firebase-admin/messaging');
 const Notification = require('../models/Notification');
 const Customer = require('../models/Customer');
+const Therapist = require('../models/Therapist');
 
 let firebaseInitialized = false;
 
@@ -90,4 +91,39 @@ async function sendNotificationToCustomer({ customerId, title, body, type = 'off
   }
 }
 
-module.exports = { createAndBroadcastNotification, sendNotificationToCustomer };
+/**
+ * Send notification & simulated SMS to a specific therapist when booked
+ */
+async function sendNotificationToTherapist({ therapistId, title, body, type = 'booking', targetId = '' }) {
+  try {
+    const notif = await Notification.create({
+      title,
+      body,
+      type,
+      targetId: String(targetId || therapistId),
+      recipientRole: 'therapist',
+      recipientId: String(therapistId)
+    });
+
+    console.log(`📩 [SMS to Therapist ${therapistId}] -> ${title}: ${body}`);
+
+    if (initFirebaseAdmin()) {
+      const therapist = await Therapist.findById(therapistId).select('fcmToken phone name');
+      if (therapist && therapist.fcmToken) {
+        await getMessaging().send({
+          token: therapist.fcmToken,
+          notification: { title, body },
+          data: { type, targetId: String(targetId || therapistId), role: 'therapist' }
+        });
+        console.log(`📲 FCM notification sent to therapist ${therapist.name} (${therapistId})`);
+      }
+    }
+
+    return notif;
+  } catch (err) {
+    console.error('Therapist notification error:', err.message);
+    return null;
+  }
+}
+
+module.exports = { createAndBroadcastNotification, sendNotificationToCustomer, sendNotificationToTherapist };

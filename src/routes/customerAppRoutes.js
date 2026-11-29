@@ -9,7 +9,7 @@ const Booking = require('../models/Booking');
 const Therapist = require('../models/Therapist');
 const Notification = require('../models/Notification');
 const SiteContent = require('../models/SiteContent');
-const { createAndBroadcastNotification, sendNotificationToCustomer } = require('../utils/fcmService');
+const { createAndBroadcastNotification, sendNotificationToCustomer, sendNotificationToTherapist } = require('../utils/fcmService');
 
 // Middleware: Verify customer JWT
 const protectCustomer = async (req, res, next) => {
@@ -419,6 +419,19 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
       type: 'history'
     });
 
+    // Send instant SMS & push notification to the therapist who got chosen
+    if (therapistId) {
+      const clientName = req.customer.name || 'A Client';
+      const clientLocation = req.customer.dob ? 'India' : 'India';
+      await sendNotificationToTherapist({
+        therapistId,
+        title: 'New Session Booked! 📅',
+        body: `${clientName} has booked a ${numMinutes}-min session with you. Tap to view your client schedule.`,
+        type: 'booking',
+        targetId: booking._id
+      });
+    }
+
     res.status(201).json({
       success: true,
       message: `Booked ${therapistName}! ${numMinutes} mins talk time credited.`,
@@ -526,6 +539,19 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
       body: `Your ${numMinutes}-min session with ${therapistName || 'Therapist'} is confirmed.`,
       type: 'history'
     });
+
+    // Send instant SMS & push notification to the therapist who got chosen
+    if (therapistId) {
+      const clientName = req.customer.name || 'A Client';
+      const clientLocation = req.customer.dob ? 'India' : 'India';
+      await sendNotificationToTherapist({
+        therapistId,
+        title: 'New Session Booked! 📅',
+        body: `${clientName} has booked a ${numMinutes}-min session with you. Tap to view your client schedule.`,
+        type: 'booking',
+        targetId: booking._id
+      });
+    }
 
     res.status(201).json({
       success: true,

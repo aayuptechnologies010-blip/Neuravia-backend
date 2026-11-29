@@ -20,6 +20,15 @@ const notificationSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  recipientRole: {
+    type: String,
+    enum: ['all', 'customer', 'therapist'],
+    default: 'all'
+  },
+  recipientId: {
+    type: String,
+    default: ''
+  },
   isRead: {
     type: Boolean,
     default: false
