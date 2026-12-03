@@ -283,7 +283,7 @@ router.post('/calls/log', protectCustomer, async (req, res) => {
 // @desc    Submit therapist registration from app (pending admin approval)
 router.post('/therapist-apply', async (req, res) => {
   try {
-    const { name, title, experience, qualification, languages, specialization, startingPrice, about, profilePhoto, email, password, phone } = req.body;
+    const { name, title, experience, qualification, languages, specialization, startingPrice, about, profilePhoto, email, password, phone, fcmToken } = req.body;
     if (!name || !title) {
       return res.status(400).json({ success: false, message: 'Name and professional title are required' });
     }
@@ -308,6 +308,7 @@ router.post('/therapist-apply', async (req, res) => {
       startingPrice: startingPrice ? `₹${startingPrice}/min` : '₹25/min',
       about: about || '',
       profilePhoto: profilePhoto || '',
+      fcmToken: fcmToken || '',
       isVerified: false,
       isActive: false // Pending admin approval
     });

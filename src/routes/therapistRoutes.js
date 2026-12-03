@@ -4,7 +4,7 @@ const Therapist = require('../models/Therapist');
 const Booking = require('../models/Booking');
 const CallLog = require('../models/CallLog');
 const Notification = require('../models/Notification');
-const { createAndBroadcastNotification } = require('../utils/fcmService');
+const { createAndBroadcastNotification, sendNotificationToTherapist } = require('../utils/fcmService');
 const { protectAdmin } = require('../middleware/auth');
 
 // Default initial therapists seeded with all 18 requested fields
@@ -210,9 +210,32 @@ router.post('/', protectAdmin, async (req, res) => {
 // @desc    Update therapist (Admin)
 router.put('/:id', protectAdmin, async (req, res) => {
   try {
+    const existing = await Therapist.findById(req.params.id);
+    if (!existing) return res.status(404).json({ success: false, message: 'Therapist not found' });
+
     const data = normalizeTherapistData(req.body);
+    if (data.password && data.password.trim() !== '') {
+      const bcrypt = require('bcryptjs');
+      const salt = await bcrypt.genSalt(10);
+      data.password = await bcrypt.hash(data.password, salt);
+    } else {
+      delete data.password;
+    }
+
+    const wasUnverified = !existing.isVerified;
     const therapist = await Therapist.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
-    if (!therapist) return res.status(404).json({ success: false, message: 'Therapist not found' });
+
+    // Send approval notification if therapist was just approved
+    if (wasUnverified && therapist.isVerified) {
+      await sendNotificationToTherapist({
+        therapistId: therapist._id,
+        title: 'Account Approved! 🎉',
+        body: 'Congratulations! Your Neuravia Therapist account has been approved by Admin. You can now log in.',
+        type: 'therapist',
+        targetId: therapist._id
+      });
+    }
+
     res.json({ success: true, data: therapist });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -281,6 +304,14 @@ router.post('/auth/login', async (req, res) => {
     if (fcmToken) {
       therapist.fcmToken = fcmToken;
       await therapist.save();
+    }
+
+    if (!therapist.isVerified) {
+      return res.status(403).json({
+        success: false,
+        isPendingApproval: true,
+        message: 'Your account is not approved yet. Please wait for Admin approval — you will receive a notification once approved.'
+      });
     }
 
     const token = generateTherapistToken(therapist._id);
