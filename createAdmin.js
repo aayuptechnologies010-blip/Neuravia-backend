@@ -25,7 +25,7 @@ const run = async () => {
     const name = (await askQuestion('Enter Admin Name (default: Admin): ')).trim() || 'Admin';
     let email = '';
     while (!email || !email.includes('@')) {
-      email = (await askQuestion('Enter Admin Email (e.g. admin@neuravia.in): ')).trim().toLowerCase();
+      email = (await askQuestion('Enter Admin Email (e.g. admin@theneuravia.com): ')).trim().toLowerCase();
       if (!email.includes('@')) {
         console.log('❌ Please enter a valid email address.');
       }

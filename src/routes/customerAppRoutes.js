@@ -259,7 +259,7 @@ router.post('/calls/log', protectCustomer, async (req, res) => {
         await Therapist.findByIdAndUpdate(therapistId, {
           rating: avg,
           totalReviews: ratedLogs.length
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
 
@@ -397,7 +397,7 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
       status: 'Confirmed',
       client: {
         fullName: req.customer.name || 'Customer',
-        email: req.customer.email || `${req.customer.phone || 'user'}@neuravia.in`,
+        email: req.customer.email || `${req.customer.phone || 'user'}@theneuravia.com`,
         phone: req.customer.phone || '0000000000',
         city: 'India',
         pincode: '110001',
@@ -518,7 +518,7 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
       status: 'Confirmed',
       client: {
         fullName: req.customer.name || 'Customer',
-        email: req.customer.email || `${req.customer.phone || 'user'}@neuravia.in`,
+        email: req.customer.email || `${req.customer.phone || 'user'}@theneuravia.com`,
         phone: req.customer.phone || '0000000000',
         city: 'India',
         pincode: '110001',

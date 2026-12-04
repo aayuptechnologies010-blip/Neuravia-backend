@@ -19,7 +19,7 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const defaultAdminEmail = (process.env.ADMIN_EMAIL || 'admin@neuravia.in').toLowerCase();
+    const defaultAdminEmail = (process.env.ADMIN_EMAIL || 'admin@theneuravia.com').toLowerCase();
     const defaultAdminPass = process.env.ADMIN_PASSWORD || 'admin123456';
 
     // Check DB first
@@ -104,7 +104,7 @@ router.get('/profile', protectAdmin, async (req, res) => {
     }
     if (!admin) {
       // fallback to first admin or default
-      const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@neuravia.in').toLowerCase();
+      const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@theneuravia.com').toLowerCase();
       admin = await Admin.findOne({ email: defaultEmail }).select('-password');
       if (!admin) {
         return res.json({
@@ -153,7 +153,7 @@ router.put('/profile', protectAdmin, async (req, res) => {
     }
 
     if (!admin) {
-      const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@neuravia.in').toLowerCase();
+      const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@theneuravia.com').toLowerCase();
       admin = await Admin.findOne({ email: defaultEmail });
       if (!admin) {
         admin = new Admin({
