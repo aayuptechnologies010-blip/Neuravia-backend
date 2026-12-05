@@ -72,23 +72,6 @@ const defaultPlans = [
       "Flexible scheduling"
     ],
     isActive: true
-  },
-  {
-    name: "25 Session Plan",
-    price: 10000,
-    sessionsCount: 25,
-    effectivePrice: "₹400 / session",
-    savings: "Save ₹2,475",
-    subtitle: "Complete personal transformation.",
-    badge: null,
-    isBestValue: false,
-    features: [
-      "Up to 50 minutes each",
-      "Online sessions",
-      "Confidential & private",
-      "Flexible scheduling"
-    ],
-    isActive: true
   }
 ];
 
