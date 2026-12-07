@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Blog = require('../models/Blog');
+const { submitUrlsToIndexNow } = require('../../services/indexNowService');
 
 // Public: get all published blogs
 router.get('/', async (req, res) => {
@@ -41,6 +42,9 @@ router.post('/', async (req, res) => {
       payload.publishedAt = new Date();
     }
     const blog = await Blog.create(payload);
+    if (blog.status === 'published') {
+      submitUrlsToIndexNow([`/blog/${blog.slug}`, '/blog'], 'blog_publish').catch(() => {});
+    }
     res.status(201).json({ success: true, data: blog });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -56,6 +60,9 @@ router.put('/:id', async (req, res) => {
     }
     const blog = await Blog.findByIdAndUpdate(req.params.id, payload, { new: true });
     if (!blog) return res.status(404).json({ success: false, message: 'Article not found' });
+    if (blog.status === 'published') {
+      submitUrlsToIndexNow([`/blog/${blog.slug}`, '/blog'], 'blog_update').catch(() => {});
+    }
     res.json({ success: true, data: blog });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });

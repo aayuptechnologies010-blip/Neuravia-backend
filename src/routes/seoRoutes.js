@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const SeoConfig = require('../models/SeoConfig');
+const { submitUrlsToIndexNow } = require('../../services/indexNowService');
 
 router.get('/', async (req, res) => {
   try {
@@ -29,6 +30,9 @@ router.put('/', async (req, res) => {
       { path, ...rest },
       { new: true, upsert: true }
     );
+    if (config.status === 'published' && !config.noIndex) {
+      submitUrlsToIndexNow([config.path], 'seo_update').catch(() => {});
+    }
     res.json({ success: true, data: config });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
