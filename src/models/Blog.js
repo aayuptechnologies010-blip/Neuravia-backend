@@ -19,6 +19,9 @@ const blogSchema = new mongoose.Schema(
     relatedServices: [{ type: String }],
     status: { type: String, enum: ['draft', 'review', 'published'], default: 'draft' },
     publishedAt: { type: Date },
+    views: { type: Number, default: 0 },
+    likes: { type: Number, default: 0 },
+    shares: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
