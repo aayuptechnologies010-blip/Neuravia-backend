@@ -16,6 +16,10 @@ const enquirySchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  location: {
+    type: String,
+    default: ''
+  },
   subject: {
     type: String,
     required: true

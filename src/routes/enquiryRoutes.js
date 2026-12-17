@@ -44,9 +44,10 @@ router.post('/', limitEnquirySubmissions, async (req, res) => {
       name,
       email,
       phone: phone || '',
+      location: location || '',
       subject: subject || 'General Query',
       category: category || 'General',
-      message: location ? `${message}\nLocation: ${location}` : message
+      message
     });
     try {
       await sendEnquiryNotification(enquiry);
