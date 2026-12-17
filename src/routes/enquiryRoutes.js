@@ -2,12 +2,41 @@ const express = require('express');
 const router = express.Router();
 const Enquiry = require('../models/Enquiry');
 const { protectAdmin } = require('../middleware/auth');
+const { sendEnquiryNotification } = require('../services/emailService');
+
+const ENQUIRY_RATE_WINDOW_MS = 15 * 60 * 1000;
+const ENQUIRY_RATE_LIMIT = 5;
+const enquirySubmissions = new Map();
+
+function limitEnquirySubmissions(req, res, next) {
+  const now = Date.now();
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const entry = enquirySubmissions.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    enquirySubmissions.set(ip, { count: 1, resetAt: now + ENQUIRY_RATE_WINDOW_MS });
+    return next();
+  }
+  if (entry.count >= ENQUIRY_RATE_LIMIT) {
+    res.set('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+    return res.status(429).json({ success: false, message: 'Too many enquiries. Please try again later.' });
+  }
+  entry.count += 1;
+  return next();
+}
+
+const cleanupRateLimitEntries = setInterval(() => {
+  const now = Date.now();
+  for (const [ip, entry] of enquirySubmissions) {
+    if (now >= entry.resetAt) enquirySubmissions.delete(ip);
+  }
+}, ENQUIRY_RATE_WINDOW_MS);
+cleanupRateLimitEntries.unref?.();
 
 // @route   POST /api/enquiries
 // @desc    Submit new enquiry / contact message (Public)
-router.post('/', async (req, res) => {
+router.post('/', limitEnquirySubmissions, async (req, res) => {
   try {
-    const { name, email, phone, subject, category, message } = req.body;
+    const { name, email, phone, subject, category, message, location } = req.body;
     if (!name || !email || !message) {
       return res.status(400).json({ success: false, message: 'Please provide name, email and message' });
     }
@@ -17,8 +46,18 @@ router.post('/', async (req, res) => {
       phone: phone || '',
       subject: subject || 'General Query',
       category: category || 'General',
-      message
+      message: location ? `${message}\nLocation: ${location}` : message
     });
+    try {
+      await sendEnquiryNotification(enquiry);
+    } catch (error) {
+      // Keep secrets and enquiry details out of application logs.
+      console.error('Enquiry email notification failed:', error.code || 'EMAIL_SEND_FAILED', error.status || '');
+      return res.status(502).json({
+        success: false,
+        message: 'Your enquiry was saved, but email notification failed. Please contact support if this is urgent.'
+      });
+    }
     res.status(201).json({ success: true, message: 'Enquiry submitted successfully', data: enquiry });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
