@@ -210,7 +210,7 @@ async function sendTransactionalEmail({ subject, content, tag }) {
 
 async function sendEnquiryNotification(enquiry) {
   return sendTransactionalEmail({
-    subject: 'New Neuravia website enquiry',
+    subject: '[NEURAVIA] New website enquiry',
     content: buildEnquiryEmail(enquiry),
     tag: 'website-enquiry-notification'
   });
@@ -218,7 +218,7 @@ async function sendEnquiryNotification(enquiry) {
 
 async function sendBookingNotification(booking) {
   return sendTransactionalEmail({
-    subject: 'New Neuravia booking received',
+    subject: '[NEURAVIA] New booking received',
     content: buildBookingEmail(booking),
     tag: 'website-booking-notification'
   });
