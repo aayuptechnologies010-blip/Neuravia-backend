@@ -4,6 +4,15 @@ const crypto = require('crypto');
 const Razorpay = require('razorpay');
 const Booking = require('../models/Booking');
 const { protectAdmin } = require('../middleware/auth');
+const { sendBookingNotification } = require('../services/emailService');
+
+async function sendBookingEmailSafely(booking) {
+  try {
+    await sendBookingNotification(booking);
+  } catch (error) {
+    console.error('Booking email notification failed:', error.code || 'EMAIL_SEND_FAILED', error.status || '');
+  }
+}
 
 // Initialize Razorpay instance safely
 const getRazorpayInstance = () => {
@@ -83,6 +92,7 @@ router.post('/verify-payment', async (req, res) => {
       razorpayPaymentId: razorpay_payment_id || '',
       razorpaySignature: razorpay_signature || ''
     });
+    await sendBookingEmailSafely(newBooking);
 
     res.status(201).json({
       success: true,
@@ -105,6 +115,7 @@ router.post('/', async (req, res) => {
       paymentStatus: req.body.paymentStatus || 'paid',
       paymentMethod: req.body.paymentMethod || 'razorpay'
     });
+    await sendBookingEmailSafely(newBooking);
     res.status(201).json({ success: true, data: newBooking });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });

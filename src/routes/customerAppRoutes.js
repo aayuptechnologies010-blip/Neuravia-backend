@@ -6,10 +6,19 @@ const Customer = require('../models/Customer');
 const WalletTransaction = require('../models/WalletTransaction');
 const CallLog = require('../models/CallLog');
 const Booking = require('../models/Booking');
+const { sendBookingNotification } = require('../services/emailService');
 const Therapist = require('../models/Therapist');
 const Notification = require('../models/Notification');
 const SiteContent = require('../models/SiteContent');
 const { createAndBroadcastNotification, sendNotificationToCustomer, sendNotificationToTherapist } = require('../utils/fcmService');
+
+async function sendBookingEmailSafely(booking) {
+  try {
+    await sendBookingNotification(booking);
+  } catch (error) {
+    console.error('Booking email notification failed:', error.code || 'EMAIL_SEND_FAILED', error.status || '');
+  }
+}
 
 // Middleware: Verify customer JWT
 const protectCustomer = async (req, res, next) => {
@@ -405,6 +414,7 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
         concernDescription: `Talk-time booking (${numMinutes} mins) with ${therapistName || 'Therapist'}`
       }
     });
+    await sendBookingEmailSafely(booking);
 
     await WalletTransaction.create({
       customerId: req.customer._id,
@@ -526,6 +536,7 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
         concernDescription: `Talk-time booking (${numMinutes} mins) with ${therapistName || 'Therapist'}`
       }
     });
+    await sendBookingEmailSafely(booking);
 
     await WalletTransaction.create({
       customerId: req.customer._id,

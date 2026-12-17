@@ -17,27 +17,10 @@ function getWhatsAppNumber(phone = '') {
   return digits.length >= 11 && digits.length <= 15 ? digits : '';
 }
 
-function buildEnquiryEmail(enquiry) {
-  const name = escapeHtml(enquiry.name || 'Not provided');
-  const email = escapeHtml(enquiry.email || 'Not provided');
-  const phone = escapeHtml(enquiry.phone || 'Not provided');
-  const location = escapeHtml(enquiry.location || 'Not provided');
-  const encodedEmail = encodeURIComponent(enquiry.email || '');
-  const phoneDigits = String(enquiry.phone || '').replace(/\D/g, '');
-  const whatsappNumber = getWhatsAppNumber(enquiry.phone);
-
-  const detailRows = [
-    ['Customer name', name],
-    ['Email address', `<a href="mailto:${encodedEmail}" style="color:#087f8c;text-decoration:none">${email}</a>`],
-    ['Phone number', phone],
-    ['Location', location],
-    ['Enquiry source', 'Neuravia website']
-  ].map(([label, value], index) => `
-    <tr>
-      <td style="padding:13px 16px;border-bottom:1px solid #e8eef2;color:#64748b;font-size:13px;width:36%;${index % 2 ? 'background:#fbfdfe;' : ''}">${label}</td>
-      <td style="padding:13px 16px;border-bottom:1px solid #e8eef2;color:#17324d;font-size:14px;font-weight:600;word-break:break-word;${index % 2 ? 'background:#fbfdfe;' : ''}">${value}</td>
-    </tr>`).join('');
-
+function buildContactActions(emailAddress, phoneNumber) {
+  const encodedEmail = encodeURIComponent(emailAddress || '');
+  const phoneDigits = String(phoneNumber || '').replace(/\D/g, '');
+  const whatsappNumber = getWhatsAppNumber(phoneNumber);
   const actionButton = (href, icon, label, background) => `
     <td align="center" style="padding:5px">
       <a href="${href}" style="display:inline-block;min-width:135px;padding:12px 14px;border-radius:9px;background:${background};color:#ffffff;text-decoration:none;font-size:13px;font-weight:700">
@@ -51,27 +34,66 @@ function buildEnquiryEmail(enquiry) {
     actionButton(`mailto:${encodedEmail}`, '&#9993;', 'Send email', '#087f8c')
   ].join('');
 
-  const html = `<!doctype html>
+  return {
+    actions,
+    phoneDigits,
+    whatsappNumber,
+    emailLink: `mailto:${encodedEmail}`
+  };
+}
+
+function buildDetailsTable(rows) {
+  return rows.map(([label, rawValue], index) => {
+    const value = label === 'Email address'
+      ? `<a href="mailto:${encodeURIComponent(rawValue || '')}" style="color:#087f8c;text-decoration:none">${escapeHtml(rawValue || 'Not provided')}</a>`
+      : escapeHtml(rawValue || 'Not provided');
+    return `
+      <tr>
+        <td style="padding:13px 16px;border-bottom:1px solid #e8eef2;color:#64748b;font-size:13px;width:36%;${index % 2 ? 'background:#fbfdfe;' : ''}">${escapeHtml(label)}</td>
+        <td style="padding:13px 16px;border-bottom:1px solid #e8eef2;color:#17324d;font-size:14px;font-weight:600;word-break:break-word;${index % 2 ? 'background:#fbfdfe;' : ''}">${value}</td>
+      </tr>`;
+  }).join('');
+}
+
+function buildEmailHtml(title, subtitle, rows, actions, footer) {
+  return `<!doctype html>
 <html><body style="margin:0;padding:24px 12px;background:#f2f6f8;font-family:Arial,Helvetica,sans-serif;color:#17324d">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e4ebef;border-radius:16px;overflow:hidden">
     <tr><td style="padding:25px 30px;background:#083058;color:#ffffff">
-      <div style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#a6e1e4;font-weight:700">NEURAVIA · WEBSITE ENQUIRY</div>
-      <h1 style="margin:10px 0 0;font-size:23px;line-height:1.3;color:#ffffff">New customer enquiry</h1>
+      <div style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#a6e1e4;font-weight:700">NEURAVIA Â· WEBSITE</div>
+      <h1 style="margin:10px 0 0;font-size:23px;line-height:1.3;color:#ffffff">${escapeHtml(title)}</h1>
     </td></tr>
     <tr><td style="padding:25px 30px 12px">
       <p style="margin:0 0 7px;font-size:16px;font-weight:700;color:#17324d">Customer details</p>
-      <p style="margin:0 0 17px;font-size:13px;line-height:1.6;color:#64748b">A new request was submitted through the Neuravia website.</p>
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e8eef2;border-radius:10px;overflow:hidden">${detailRows}</table>
+      <p style="margin:0 0 17px;font-size:13px;line-height:1.6;color:#64748b">${escapeHtml(subtitle)}</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #e8eef2;border-radius:10px;overflow:hidden">${buildDetailsTable(rows)}</table>
     </td></tr>
     <tr><td style="padding:18px 25px 25px">
       <p style="margin:0 0 12px;text-align:center;font-size:13px;font-weight:700;color:#17324d">Contact the customer</p>
       <table role="presentation" align="center" cellspacing="0" cellpadding="0"><tr>${actions}</tr></table>
     </td></tr>
-    <tr><td style="padding:15px 25px;background:#f7fafb;border-top:1px solid #e8eef2;text-align:center;font-size:11px;line-height:1.6;color:#718096">
-      For privacy, the enquiry message is not included in this email. Sign in to the Neuravia admin panel to review it.<br>Neuravia Mental Health · Confidential customer communication
-    </td></tr>
+    <tr><td style="padding:15px 25px;background:#f7fafb;border-top:1px solid #e8eef2;text-align:center;font-size:11px;line-height:1.6;color:#718096">${footer}</td></tr>
   </table>
 </body></html>`;
+}
+
+function buildEnquiryEmail(enquiry) {
+  const contact = buildContactActions(enquiry.email, enquiry.phone);
+  const rows = [
+    ['Customer name', enquiry.name],
+    ['Email address', enquiry.email],
+    ['Phone number', enquiry.phone],
+    ['Location', enquiry.location],
+    ['Enquiry source', 'Neuravia website']
+  ];
+
+  const html = buildEmailHtml(
+    'New customer enquiry',
+    'A new request was submitted through the Neuravia website.',
+    rows,
+    contact.actions,
+    'For privacy, the enquiry message is not included in this email. Sign in to the Neuravia admin panel to review it.<br>Neuravia Mental Health Â· Confidential customer communication'
+  );
 
   const text = [
     'NEURAVIA — NEW WEBSITE ENQUIRY',
@@ -80,12 +102,10 @@ function buildEnquiryEmail(enquiry) {
     `Email address: ${enquiry.email || 'Not provided'}`,
     `Phone number: ${enquiry.phone || 'Not provided'}`,
     `Location: ${enquiry.location || 'Not provided'}`,
-    `Enquiry type: ${enquiry.category || 'General'}`,
-    `Service / subject: ${enquiry.subject || 'General Query'}`,
     '',
-    `Call: ${phoneDigits ? `tel:${phoneDigits}` : 'Unavailable'}`,
-    `WhatsApp: ${whatsappNumber ? `https://wa.me/${whatsappNumber}` : 'Unavailable'}`,
-    `Email: mailto:${enquiry.email || ''}`,
+    `Call: ${contact.phoneDigits ? `tel:${contact.phoneDigits}` : 'Unavailable'}`,
+    `WhatsApp: ${contact.whatsappNumber ? `https://wa.me/${contact.whatsappNumber}` : 'Unavailable'}`,
+    `Email: ${contact.emailLink}`,
     '',
     'The enquiry message is kept out of this email for privacy. Please review it in the admin panel.'
   ].join('\n');
@@ -93,7 +113,49 @@ function buildEnquiryEmail(enquiry) {
   return { html, text };
 }
 
-async function sendEnquiryNotification(enquiry) {
+function buildBookingEmail(booking) {
+  const client = booking.client || {};
+  const contact = buildContactActions(client.email, client.phone);
+  const rows = [
+    ['Customer name', client.fullName],
+    ['Email address', client.email],
+    ['Phone number', client.phone],
+    ['Location', client.city],
+    ['Booking reference', booking.bookingId],
+    ['Appointment date', booking.date],
+    ['Appointment time', booking.time],
+    ['Therapist', booking.therapistChoice],
+    ['Booking status', booking.status]
+  ];
+  const html = buildEmailHtml(
+    'New booking received',
+    'A booking was created through Neuravia. Please review the schedule in the admin panel.',
+    rows,
+    contact.actions,
+    'The customer’s health concern and session notes are not included in this email.<br>Neuravia Mental Health Â· Confidential customer communication'
+  );
+  const text = [
+    'NEURAVIA — NEW BOOKING', '',
+    `Customer name: ${client.fullName || 'Not provided'}`,
+    `Email address: ${client.email || 'Not provided'}`,
+    `Phone number: ${client.phone || 'Not provided'}`,
+    `Location: ${client.city || 'Not provided'}`,
+    `Booking reference: ${booking.bookingId || 'Not provided'}`,
+    `Appointment date: ${booking.date || 'Not provided'}`,
+    `Appointment time: ${booking.time || 'Not provided'}`,
+    `Therapist: ${booking.therapistChoice || 'Not provided'}`,
+    `Booking status: ${booking.status || 'Not provided'}`,
+    '',
+    `Call: ${contact.phoneDigits ? `tel:${contact.phoneDigits}` : 'Unavailable'}`,
+    `WhatsApp: ${contact.whatsappNumber ? `https://wa.me/${contact.whatsappNumber}` : 'Unavailable'}`,
+    `Email: ${contact.emailLink}`,
+    '',
+    'The customer’s health concern and session notes are not included in this email.'
+  ].join('\n');
+  return { html, text };
+}
+
+async function sendTransactionalEmail({ subject, content, tag }) {
   const required = ['BREVO_API_KEY', 'SMTP_FROM_NAME', 'SMTP_FROM_EMAIL', 'ENQUIRY_EMAIL'];
   const missing = required.filter((key) => !process.env[key]);
   if (missing.length) {
@@ -107,7 +169,6 @@ async function sendEnquiryNotification(enquiry) {
   timeout.unref?.();
 
   try {
-    const emailContent = buildEnquiryEmail(enquiry);
     const response = await fetch(BREVO_EMAIL_API, {
       method: 'POST',
       headers: {
@@ -121,10 +182,10 @@ async function sendEnquiryNotification(enquiry) {
           email: process.env.SMTP_FROM_EMAIL
         },
         to: [{ email: process.env.ENQUIRY_EMAIL }],
-        subject: 'New Neuravia website enquiry',
-        htmlContent: emailContent.html,
-        textContent: emailContent.text,
-        tags: ['website-enquiry-notification']
+        subject,
+        htmlContent: content.html,
+        textContent: content.text,
+        tags: [tag]
       }),
       signal: controller.signal
     });
@@ -147,4 +208,20 @@ async function sendEnquiryNotification(enquiry) {
   }
 }
 
-module.exports = { sendEnquiryNotification, buildEnquiryEmail };
+async function sendEnquiryNotification(enquiry) {
+  return sendTransactionalEmail({
+    subject: 'New Neuravia website enquiry',
+    content: buildEnquiryEmail(enquiry),
+    tag: 'website-enquiry-notification'
+  });
+}
+
+async function sendBookingNotification(booking) {
+  return sendTransactionalEmail({
+    subject: 'New Neuravia booking received',
+    content: buildBookingEmail(booking),
+    tag: 'website-booking-notification'
+  });
+}
+
+module.exports = { sendEnquiryNotification, sendBookingNotification, buildEnquiryEmail, buildBookingEmail };

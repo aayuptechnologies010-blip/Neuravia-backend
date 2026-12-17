@@ -3,6 +3,10 @@ const router = express.Router();
 const Enquiry = require('../models/Enquiry');
 const { protectAdmin } = require('../middleware/auth');
 const { sendEnquiryNotification } = require('../services/emailService');
+const {
+  sendEnquiryWhatsAppNotification,
+  isWhatsAppNotificationConfigured
+} = require('../services/whatsappService');
 
 const ENQUIRY_RATE_WINDOW_MS = 15 * 60 * 1000;
 const ENQUIRY_RATE_LIMIT = 5;
@@ -58,6 +62,14 @@ router.post('/', limitEnquirySubmissions, async (req, res) => {
         success: false,
         message: 'Your enquiry was saved, but email notification failed. Please contact support if this is urgent.'
       });
+    }
+    if (isWhatsAppNotificationConfigured()) {
+      try {
+        await sendEnquiryWhatsAppNotification(enquiry);
+      } catch (error) {
+        // Email remains the primary confirmation; never log tokens or customer data.
+        console.error('Enquiry WhatsApp notification failed:', error.code || 'WHATSAPP_SEND_FAILED', error.status || '');
+      }
     }
     res.status(201).json({ success: true, message: 'Enquiry submitted successfully', data: enquiry });
   } catch (error) {
