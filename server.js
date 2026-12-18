@@ -9,11 +9,27 @@ connectDB();
 
 const app = express();
 
-// Middlewares
-app.use(cors({
-  origin: '*',
-  credentials: true
-}));
+// CORS: allow the production website and configured frontend/admin origins.
+const allowedOrigins = new Set([
+  'https://theneuravia.com',
+  'https://www.theneuravia.com',
+  ...(process.env.FRONTEND_URL || '').split(',').map((origin) => origin.trim()),
+  ...(process.env.ADMIN_PANEL_URL || '').split(',').map((origin) => origin.trim())
+].filter(Boolean));
+
+const corsOptions = {
+  origin(origin, callback) {
+    // Requests without Origin (health checks, server-to-server calls) are allowed.
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS'));
+  },
+  credentials: true,
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+};
+
+app.use(cors(corsOptions));
+app.options(/.*/, cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 if (process.env.NODE_ENV !== 'production') {
