@@ -51,6 +51,12 @@ const path = require('path');
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Mount Routes
+app.use((req, res, next) => {
+  if (req.method === 'GET' && /^\/api\/(plans|blogs|seo|specialities)/.test(req.path)) {
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  }
+  next();
+});
 app.use('/api/upload', require('./src/routes/uploadRoutes'));
 app.use('/api/auth', require('./src/routes/authRoutes'));
 app.use('/api/customer', require('./src/routes/customerAuthRoutes'));
