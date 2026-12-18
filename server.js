@@ -13,6 +13,7 @@ const app = express();
 const allowedOrigins = new Set([
   'https://theneuravia.com',
   'https://www.theneuravia.com',
+  'https://admin.theneuravia.com',
   ...(process.env.FRONTEND_URL || '').split(',').map((origin) => origin.trim()),
   ...(process.env.ADMIN_PANEL_URL || '').split(',').map((origin) => origin.trim())
 ].filter(Boolean));
