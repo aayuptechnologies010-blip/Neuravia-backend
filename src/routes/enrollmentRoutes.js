@@ -260,20 +260,25 @@ router.put('/:id', async (req, res) => {
 
     await enrollment.save();
 
-    // Send email for newly scheduled sessions
+    // Send email for any session status/schedule change
     if (Array.isArray(sessions) && enrollment.email) {
       for (const s of enrollment.sessions) {
         const old = prevSessions.find((p) => p.sessionNumber === s.sessionNumber);
-        const becameScheduled =
-          s.status === 'Scheduled' &&
-          (!old || old.status !== 'Scheduled' || old.meetLink !== s.meetLink || old.date !== s.date);
-        if (becameScheduled) {
+        const changed =
+          !old ||
+          old.status !== s.status ||
+          old.meetLink !== s.meetLink ||
+          old.date !== s.date ||
+          old.time !== s.time;
+        if (changed && s.status !== 'Pending') {
           sendSessionScheduledEmail({
             to: enrollment.email,
             clientName: enrollment.clientName,
             planName: enrollment.planName,
             session: s,
-          }).catch((e) => console.error('[Email] Schedule error:', e.message));
+          })
+            .then(() => console.log(`[Email] Session #${s.sessionNumber} (${s.status}) sent to ${enrollment.email}`))
+            .catch((e) => console.error('[Email] Schedule error:', e.message));
         }
       }
     }
