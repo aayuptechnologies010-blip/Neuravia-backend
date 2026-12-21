@@ -1,0 +1,219 @@
+const express = require('express');
+const router = express.Router();
+const Enrollment = require('../models/Enrollment');
+
+function parseSessionsCount(planName = '', explicitCount) {
+  if (explicitCount && Number(explicitCount) > 0) return Number(explicitCount);
+  const str = String(planName).toLowerCase();
+  const match = str.match(/(\d+)/);
+  if (match) return Math.max(1, parseInt(match[1], 10));
+  if (str.includes('first')) return 1;
+  if (str.includes('five') || str.includes('fifth')) return 5;
+  if (str.includes('six')) return 6;
+  if (str.includes('ten')) return 10;
+  if (str.includes('sixteen')) return 16;
+  if (str.includes('twenty') || str.includes('25')) return 25;
+  return 1;
+}
+
+// GET /api/enrollments — list all enrollments + revenue summary
+router.get('/', async (req, res) => {
+  try {
+    const { status, search } = req.query;
+    const filter = {};
+    if (status && ['Paid', 'Partial', 'Pending'].includes(status)) {
+      filter.paymentStatus = status;
+    }
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [{ clientName: regex }, { mobile: regex }, { email: regex }, { planName: regex }];
+    }
+
+    const enrollments = await Enrollment.find(filter).sort({ updatedAt: -1 });
+    const all = await Enrollment.find({});
+
+    const totalRevenue = all.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
+    const totalPending = all.reduce((sum, e) => sum + (e.remainingAmount || 0), 0);
+    const totalExpected = all.reduce((sum, e) => sum + (e.totalAmount || 0), 0);
+
+    res.json({
+      success: true,
+      summary: {
+        totalEnrollments: all.length,
+        totalRevenue,
+        totalPending,
+        totalExpected,
+        paidCount: all.filter((e) => e.paymentStatus === 'Paid').length,
+        partialCount: all.filter((e) => e.paymentStatus === 'Partial').length,
+        pendingCount: all.filter((e) => e.paymentStatus === 'Pending').length,
+      },
+      data: enrollments,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /api/enrollments/webhook — Google Form (Apps Script) webhook
+router.post('/webhook', async (req, res) => {
+  try {
+    const {
+      clientName,
+      mobile,
+      email = '',
+      planName = '1 Session',
+      totalSessions,
+      totalAmount,
+      paidAmount,
+      paymentMode = 'UPI',
+      paymentDate,
+      note = 'Google Form Submission',
+    } = req.body;
+
+    if (!mobile || !clientName) {
+      return res.status(400).json({ success: false, message: 'clientName and mobile are required' });
+    }
+
+    const cleanMobile = String(mobile).replace(/\s+/g, '').slice(-10);
+    const cleanPlan = String(planName).trim();
+    const sessionsCount = parseSessionsCount(cleanPlan, totalSessions);
+    const paymentAmt = Number(paidAmount) || 0;
+    const finalTotalAmt = Number(totalAmount) || paymentAmt;
+
+    let enrollment = await Enrollment.findOne({
+      mobile: { $regex: cleanMobile + '$' },
+      planName: new RegExp('^' + cleanPlan.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'),
+    });
+
+    if (enrollment) {
+      if (paymentAmt > 0) {
+        enrollment.payments.push({
+          amount: paymentAmt,
+          mode: paymentMode,
+          date: paymentDate ? new Date(paymentDate) : new Date(),
+          note,
+        });
+      }
+      if (Number(totalAmount) > 0) {
+        enrollment.totalAmount = Number(totalAmount);
+      }
+      await enrollment.save();
+    } else {
+      enrollment = await Enrollment.create({
+        clientName: String(clientName).trim(),
+        mobile: String(mobile).trim(),
+        email: String(email).trim(),
+        planName: cleanPlan,
+        totalSessions: sessionsCount,
+        totalAmount: finalTotalAmt,
+        payments:
+          paymentAmt > 0
+            ? [
+                {
+                  amount: paymentAmt,
+                  mode: paymentMode,
+                  date: paymentDate ? new Date(paymentDate) : new Date(),
+                  note,
+                },
+              ]
+            : [],
+        source: 'Google Form',
+      });
+    }
+
+    res.status(200).json({ success: true, data: enrollment });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /api/enrollments — manual create from Admin Panel
+router.post('/', async (req, res) => {
+  try {
+    const {
+      clientName,
+      mobile,
+      email = '',
+      planName = '1 Session',
+      totalSessions,
+      totalAmount = 0,
+      initialPaidAmount = 0,
+      paymentMode = 'UPI',
+      note = 'Initial Payment',
+    } = req.body;
+
+    if (!clientName || !mobile) {
+      return res.status(400).json({ success: false, message: 'clientName and mobile are required' });
+    }
+
+    const sessionsCount = parseSessionsCount(planName, totalSessions);
+    const paidAmt = Number(initialPaidAmount) || 0;
+
+    const enrollment = await Enrollment.create({
+      clientName: String(clientName).trim(),
+      mobile: String(mobile).trim(),
+      email: String(email).trim(),
+      planName: String(planName).trim(),
+      totalSessions: sessionsCount,
+      totalAmount: Number(totalAmount) || paidAmt,
+      payments: paidAmt > 0 ? [{ amount: paidAmt, mode: paymentMode, date: new Date(), note }] : [],
+      source: 'Admin Panel',
+    });
+
+    res.status(201).json({ success: true, data: enrollment });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// PUT /api/enrollments/:id — update sessions or add installment payment
+router.put('/:id', async (req, res) => {
+  try {
+    const enrollment = await Enrollment.findById(req.params.id);
+    if (!enrollment) {
+      return res.status(404).json({ success: false, message: 'Enrollment not found' });
+    }
+
+    const { sessions, addPayment, totalAmount, clientName, mobile, email, planName, totalSessions } = req.body;
+
+    if (clientName !== undefined) enrollment.clientName = clientName;
+    if (mobile !== undefined) enrollment.mobile = mobile;
+    if (email !== undefined) enrollment.email = email;
+    if (planName !== undefined) enrollment.planName = planName;
+    if (totalSessions !== undefined) enrollment.totalSessions = Number(totalSessions);
+    if (totalAmount !== undefined) enrollment.totalAmount = Number(totalAmount);
+
+    if (Array.isArray(sessions)) {
+      enrollment.sessions = sessions;
+    }
+
+    if (addPayment && Number(addPayment.amount) > 0) {
+      enrollment.payments.push({
+        amount: Number(addPayment.amount),
+        mode: addPayment.mode || 'UPI',
+        date: addPayment.date ? new Date(addPayment.date) : new Date(),
+        note: addPayment.note || 'Installment',
+      });
+    }
+
+    await enrollment.save();
+    res.json({ success: true, data: enrollment });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// DELETE /api/enrollments/:id
+router.delete('/:id', async (req, res) => {
+  try {
+    const deleted = await Enrollment.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Enrollment not found' });
+    }
+    res.json({ success: true, message: 'Enrollment deleted' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+module.exports = router;
