@@ -86,7 +86,12 @@ router.post('/webhook', async (req, res) => {
     });
 
     if (enrollment) {
-      if (paymentAmt > 0) {
+      const alreadyRecorded =
+        note &&
+        note !== 'Google Form Submission' &&
+        (enrollment.payments || []).some((p) => p.note === note);
+
+      if (paymentAmt > 0 && !alreadyRecorded) {
         enrollment.payments.push({
           amount: paymentAmt,
           mode: paymentMode,
