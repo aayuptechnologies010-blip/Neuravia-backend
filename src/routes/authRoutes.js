@@ -3,12 +3,41 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const Admin = require('../models/Admin');
 const { protectAdmin } = require('../middleware/auth');
+const { sendAdminOtpEmail } = require('../utils/emailService');
+
+const otpStore = new Map();
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET || 'neuravia_jwt_secret', {
     expiresIn: '30d'
   });
 };
+
+// @route   POST /api/auth/verify-otp
+// @desc    Verify Admin login OTP
+router.post('/verify-otp', (req, res) => {
+  const { email, otp } = req.body;
+  if (!email || !otp) {
+    return res.status(400).json({ success: false, message: 'Email and OTP are required' });
+  }
+  const entry = otpStore.get(String(email).toLowerCase());
+  if (!entry) {
+    return res.status(400).json({ success: false, message: 'OTP expired or not requested' });
+  }
+  if (Date.now() > entry.expiresAt) {
+    otpStore.delete(String(email).toLowerCase());
+    return res.status(400).json({ success: false, message: 'OTP expired. Please login again.' });
+  }
+  if (String(otp).trim() !== entry.otp) {
+    return res.status(401).json({ success: false, message: 'Invalid OTP' });
+  }
+  otpStore.delete(String(email).toLowerCase());
+  return res.json({
+    success: true,
+    admin: entry.adminPayload,
+    token: entry.token
+  });
+});
 
 // @route   POST /api/auth/login
 // @desc    Admin login
@@ -35,19 +64,33 @@ router.post('/login', async (req, res) => {
       if (!isMatch) {
         return res.status(401).json({ success: false, message: 'Invalid credentials' });
       }
+
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      const adminPayload = {
+        id: admin._id,
+        name: admin.name,
+        email: admin.email,
+        role: admin.role,
+        avatar: admin.avatar || '',
+        phone: admin.phone || '',
+        bio: admin.bio || '',
+        title: admin.title || ''
+      };
+      otpStore.set(admin.email.toLowerCase(), {
+        otp,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        adminPayload,
+        token: generateToken(admin._id)
+      });
+
+      const targetEmail = process.env.ENQUIRY_EMAIL || process.env.SMTP_FROM_EMAIL || 'neuravia.support@gmail.com';
+      await sendAdminOtpEmail({ to: targetEmail, otp });
+
       return res.json({
         success: true,
-        admin: {
-          id: admin._id,
-          name: admin.name,
-          email: admin.email,
-          role: admin.role,
-          avatar: admin.avatar || '',
-          phone: admin.phone || '',
-          bio: admin.bio || '',
-          title: admin.title || ''
-        },
-        token: generateToken(admin._id)
+        requiresOtp: true,
+        email: admin.email,
+        message: 'OTP sent to Neuravia email'
       });
     }
 

@@ -123,7 +123,29 @@ async function sendSessionScheduledEmail({ to, clientName, planName, session }) 
   });
 }
 
+async function sendAdminOtpEmail({ to, otp }) {
+  if (!to) return;
+  const html = wrapEmailLayout(
+    'Admin Panel Login OTP',
+    `
+      <p>Hello Admin,</p>
+      <p>Someone is trying to sign in to the <strong>Neuravia Management Portal</strong>. Use the OTP below to complete login:</p>
+      <div style="text-align:center;margin:22px 0;">
+        <span style="display:inline-block;background:#f1f5f9;border:2px dashed #008c91;color:#083058;font-size:28px;font-weight:bold;letter-spacing:6px;padding:12px 24px;border-radius:10px;">${otp}</span>
+      </div>
+      <p style="font-size:12px;color:#64748b;">This OTP is valid for 10 minutes. Do not share it with anyone.</p>
+    `
+  );
+
+  await sendViaBrevo({
+    to,
+    subject: `${otp} is your Neuravia Admin Login OTP`,
+    html,
+  });
+}
+
 module.exports = {
   sendEnrollmentGreetingEmail,
   sendSessionScheduledEmail,
+  sendAdminOtpEmail,
 };
