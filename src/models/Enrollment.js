@@ -48,7 +48,7 @@ const enrollmentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-enrollmentSchema.pre('save', function (next) {
+enrollmentSchema.pre('save', function () {
   const paid = (this.payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   this.paidAmount = paid;
   const total = Number(this.totalAmount) || 0;
@@ -75,7 +75,6 @@ enrollmentSchema.pre('save', function (next) {
       });
     }
   }
-  next();
 });
 
 module.exports = mongoose.model('Enrollment', enrollmentSchema);
