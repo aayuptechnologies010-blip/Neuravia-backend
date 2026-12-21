@@ -70,6 +70,7 @@ app.use('/api/dashboard', require('./src/routes/dashboardRoutes'));
 app.use('/api/blogs', require('./src/routes/blogRoutes'));
 app.use('/api/seo', require('./src/routes/seoRoutes'));
 app.use('/api/indexnow', require('./src/routes/indexNowRoutes'));
+app.use('/api/enrollments', require('./src/routes/enrollmentRoutes'));
 
 // 404 Route
 app.use((req, res) => {
