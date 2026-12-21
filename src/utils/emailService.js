@@ -56,7 +56,7 @@ function wrapEmailLayout(title, bodyHtml) {
     <div style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;">
       <div style="max-width:600px;margin:auto;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;overflow:hidden;">
         <div style="background:linear-gradient(90deg,#005b83,#008c91,#54b900);padding:20px 24px;text-align:center;color:#ffffff;">
-          <img src="https://www.theneuravia.com/neuravia-logo.png" alt="Neuravia Logo" style="width:64px;height:64px;object-fit:contain;background:#fff;border-radius:50%;padding:4px;margin-bottom:8px;" />
+          <img src="https://www.theneuravia.com/logo.png" alt="Neuravia Logo" style="width:64px;height:64px;object-fit:contain;background:#fff;border-radius:50%;padding:4px;margin-bottom:8px;" />
           <h1 style="margin:0;font-size:22px;letter-spacing:0.3px;">Neuravia</h1>
           <p style="margin:4px 0 0;font-size:12px;opacity:0.95;">${title}</p>
         </div>
