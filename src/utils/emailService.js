@@ -1,18 +1,33 @@
-const nodemailer = require('nodemailer');
+const BREVO_EMAIL_API = 'https://api.brevo.com/v3/smtp/email';
 
-function getTransporter() {
-  const host = process.env.SMTP_HOST || 'smtp-relay.brevo.com';
-  const port = Number(process.env.SMTP_PORT) || 587;
-  const user = process.env.SMTP_USER || process.env.EMAIL_USER;
-  const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS;
-  if (!user || !pass) return null;
+async function sendViaBrevo({ to, subject, html }) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.SMTP_FROM_EMAIL || 'neuravia.support@gmail.com';
+  const senderName = process.env.SMTP_FROM_NAME || 'Neuravia Support';
+  if (!apiKey || !to) {
+    console.warn('[Email] BREVO_API_KEY or recipient missing; skipping email to', to);
+    return;
+  }
 
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
+  const res = await fetch(BREVO_EMAIL_API, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      'api-key': apiKey,
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
   });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Brevo API ${res.status}: ${errText}`);
+  }
 }
 
 const BRAND_FOOTER = `
@@ -56,11 +71,6 @@ function wrapEmailLayout(title, bodyHtml) {
 
 async function sendEnrollmentGreetingEmail({ to, clientName, planName, totalSessions }) {
   if (!to) return;
-  const transporter = getTransporter();
-  if (!transporter) {
-    console.warn('[Email] EMAIL_PASS not configured; skipping greeting email to', to);
-    return;
-  }
 
   const html = wrapEmailLayout(
     'Welcome to Neuravia — Enrollment Confirmed',
@@ -74,8 +84,7 @@ async function sendEnrollmentGreetingEmail({ to, clientName, planName, totalSess
     `
   );
 
-  await transporter.sendMail({
-    from: process.env.EMAIL_FROM || `"Neuravia Support" <${process.env.SMTP_USER || 'neuravia.support@gmail.com'}>`,
+  await sendViaBrevo({
     to,
     subject: `Welcome to Neuravia — Enrolled for ${planName}`,
     html,
@@ -84,11 +93,6 @@ async function sendEnrollmentGreetingEmail({ to, clientName, planName, totalSess
 
 async function sendSessionScheduledEmail({ to, clientName, planName, session }) {
   if (!to) return;
-  const transporter = getTransporter();
-  if (!transporter) {
-    console.warn('[Email] EMAIL_PASS not configured; skipping session scheduled email to', to);
-    return;
-  }
 
   const meetBtn = session.meetLink
     ? `<p style="margin-top:18px;">
@@ -97,10 +101,10 @@ async function sendSessionScheduledEmail({ to, clientName, planName, session }) 
     : '';
 
   const html = wrapEmailLayout(
-    `Session #${session.sessionNumber} Scheduled`,
+    `Session #${session.sessionNumber} — ${session.status || 'Scheduled'}`,
     `
       <p>Dear <strong>${clientName}</strong>,</p>
-      <p>Your <strong>Session #${session.sessionNumber}</strong> under <strong>${planName}</strong> has been scheduled. Here are your session details:</p>
+      <p>Your <strong>Session #${session.sessionNumber}</strong> under <strong>${planName}</strong> status is now <strong>${session.status || 'Scheduled'}</strong>. Here are your session details:</p>
       <div style="background:#f1f5f9;padding:14px 16px;border-radius:10px;margin:14px 0;font-size:13px;">
         <p style="margin:4px 0;"><strong>Date:</strong> ${session.date || 'TBD'}</p>
         <p style="margin:4px 0;"><strong>Time:</strong> ${session.time || 'TBD'}</p>
@@ -112,10 +116,9 @@ async function sendSessionScheduledEmail({ to, clientName, planName, session }) 
     `
   );
 
-  await transporter.sendMail({
-    from: process.env.EMAIL_FROM || `"Neuravia Support" <${process.env.SMTP_USER || 'neuravia.support@gmail.com'}>`,
+  await sendViaBrevo({
     to,
-    subject: `Session #${session.sessionNumber} Scheduled — Neuravia`,
+    subject: `Session #${session.sessionNumber} ${session.status || 'Scheduled'} — Neuravia`,
     html,
   });
 }
