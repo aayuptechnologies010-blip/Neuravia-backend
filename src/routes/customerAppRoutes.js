@@ -642,8 +642,6 @@ router.get('/admin/customers', async (req, res) => {
   }
 });
 
-const Enrollment = require('../models/Enrollment');
-
 // @route   GET /api/customer/admin/reports
 // @desc    Admin Panel: Real dynamic analytics & reports from MongoDB
 router.get('/admin/reports', async (req, res) => {
