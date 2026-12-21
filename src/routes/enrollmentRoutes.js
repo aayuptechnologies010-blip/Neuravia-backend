@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Enrollment = require('../models/Enrollment');
 const Customer = require('../models/Customer');
+const { sendEnrollmentGreetingEmail, sendSessionScheduledEmail } = require('../utils/emailService');
 
 function parseSessionsCount(planName = '', explicitCount) {
   if (explicitCount && Number(explicitCount) > 0) return Number(explicitCount);
@@ -146,6 +147,16 @@ router.post('/webhook', async (req, res) => {
             : [],
         source: 'Google Form',
       });
+
+      // Send welcome greeting email asynchronously
+      if (enrollment.email) {
+        sendEnrollmentGreetingEmail({
+          to: enrollment.email,
+          clientName: enrollment.clientName,
+          planName: enrollment.planName,
+          totalSessions: enrollment.totalSessions,
+        }).catch((e) => console.error('[Email] Greeting error:', e.message));
+      }
     }
 
     await enrollment.save();
@@ -227,6 +238,13 @@ router.put('/:id', async (req, res) => {
     if (totalSessions !== undefined) enrollment.totalSessions = Number(totalSessions);
     if (totalAmount !== undefined) enrollment.totalAmount = Number(totalAmount);
 
+    const prevSessions = (enrollment.sessions || []).map((s) => ({
+      sessionNumber: s.sessionNumber,
+      status: s.status,
+      meetLink: s.meetLink,
+      date: s.date,
+    }));
+
     if (Array.isArray(sessions)) {
       enrollment.sessions = sessions;
     }
@@ -241,6 +259,25 @@ router.put('/:id', async (req, res) => {
     }
 
     await enrollment.save();
+
+    // Send email for newly scheduled sessions
+    if (Array.isArray(sessions) && enrollment.email) {
+      for (const s of enrollment.sessions) {
+        const old = prevSessions.find((p) => p.sessionNumber === s.sessionNumber);
+        const becameScheduled =
+          s.status === 'Scheduled' &&
+          (!old || old.status !== 'Scheduled' || old.meetLink !== s.meetLink || old.date !== s.date);
+        if (becameScheduled) {
+          sendSessionScheduledEmail({
+            to: enrollment.email,
+            clientName: enrollment.clientName,
+            planName: enrollment.planName,
+            session: s,
+          }).catch((e) => console.error('[Email] Schedule error:', e.message));
+        }
+      }
+    }
+
     res.json({ success: true, data: enrollment });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

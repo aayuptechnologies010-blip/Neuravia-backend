@@ -16,6 +16,7 @@ const sessionEntrySchema = new mongoose.Schema(
     date: { type: String, default: '', trim: true },
     time: { type: String, default: '', trim: true },
     therapistName: { type: String, default: '', trim: true },
+    meetLink: { type: String, default: '', trim: true },
     status: {
       type: String,
       enum: ['Pending', 'Scheduled', 'Completed', 'Cancelled'],

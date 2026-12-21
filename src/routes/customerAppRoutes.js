@@ -592,39 +592,60 @@ router.get('/admin/reports', async (req, res) => {
       Therapist.find().select('name title rating totalReviews isActive'),
       CallLog.find().sort({ createdAt: -1 }),
       WalletTransaction.find().sort({ createdAt: -1 }).limit(30),
-      Enrollment.find().select('paidAmount remainingAmount')
+      Enrollment.find().select('clientName planName paidAmount remainingAmount sessions payments createdAt')
     ]);
 
     const enrollmentRevenue = enrollments.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
     const totalRevenue = enrollmentRevenue;
-    const completedBookings = bookings.filter((b) => b.status === 'Completed').length;
+    const completedSessions = enrollments.reduce(
+      (sum, e) => sum + (e.sessions || []).filter((s) => s.status === 'Completed').length,
+      0
+    );
     const totalCallSeconds = callLogs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0);
 
-    // Therapist-wise revenue & sessions
+    // Therapist-wise sessions from real Enrollments
     const therapistMap = {};
-    bookings.forEach((b) => {
-      const name = b.therapistChoice || 'Therapist';
-      if (!therapistMap[name]) {
-        therapistMap[name] = { name, bookings: 0, revenue: 0 };
-      }
-      therapistMap[name].bookings += 1;
-      therapistMap[name].revenue += (b.amount || 0);
+    enrollments.forEach((e) => {
+      (e.sessions || []).forEach((s) => {
+        if (!s.therapistName) return;
+        const name = s.therapistName.trim();
+        if (!therapistMap[name]) {
+          therapistMap[name] = { name, bookings: 0, revenue: 0 };
+        }
+        therapistMap[name].bookings += 1;
+      });
     });
+
+    // Recent transactions from real Enrollment payments
+    const realTransactions = [];
+    enrollments.forEach((e) => {
+      (e.payments || []).forEach((p) => {
+        realTransactions.push({
+          _id: p._id,
+          type: 'credit',
+          amount: p.amount || 0,
+          title: `${e.clientName} — ${e.planName} (${p.mode || 'UPI'})`,
+          status: 'Success',
+          createdAt: p.date || e.createdAt,
+        });
+      });
+    });
+    realTransactions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     res.json({
       success: true,
       summary: {
         totalRevenue,
-        totalBookings: bookings.length,
-        completedBookings,
+        totalBookings: enrollments.length,
+        completedBookings: completedSessions,
         totalCustomers: customers.length,
         totalTherapists: therapists.length,
         activeTherapists: therapists.filter((t) => t.isActive).length,
         totalCalls: callLogs.length,
         totalCallMinutes: Math.round(totalCallSeconds / 60)
       },
-      therapistBreakdown: Object.values(therapistMap).sort((a, b) => b.revenue - a.revenue),
-      recentTransactions: transactions
+      therapistBreakdown: Object.values(therapistMap).sort((a, b) => b.bookings - a.bookings),
+      recentTransactions: realTransactions.slice(0, 30)
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -652,39 +673,60 @@ router.get('/admin/reports', async (req, res) => {
       Therapist.find().select('name title rating totalReviews isActive'),
       CallLog.find().sort({ createdAt: -1 }),
       WalletTransaction.find().sort({ createdAt: -1 }).limit(30),
-      Enrollment.find().select('paidAmount remainingAmount')
+      Enrollment.find().select('clientName planName paidAmount remainingAmount sessions payments createdAt')
     ]);
 
     const enrollmentRevenue = enrollments.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
     const totalRevenue = enrollmentRevenue;
-    const completedBookings = bookings.filter((b) => b.status === 'Completed').length;
+    const completedSessions = enrollments.reduce(
+      (sum, e) => sum + (e.sessions || []).filter((s) => s.status === 'Completed').length,
+      0
+    );
     const totalCallSeconds = callLogs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0);
 
-    // Therapist-wise revenue & sessions
+    // Therapist-wise sessions from real Enrollments
     const therapistMap = {};
-    bookings.forEach((b) => {
-      const name = b.therapistChoice || 'Therapist';
-      if (!therapistMap[name]) {
-        therapistMap[name] = { name, bookings: 0, revenue: 0 };
-      }
-      therapistMap[name].bookings += 1;
-      therapistMap[name].revenue += (b.amount || 0);
+    enrollments.forEach((e) => {
+      (e.sessions || []).forEach((s) => {
+        if (!s.therapistName) return;
+        const name = s.therapistName.trim();
+        if (!therapistMap[name]) {
+          therapistMap[name] = { name, bookings: 0, revenue: 0 };
+        }
+        therapistMap[name].bookings += 1;
+      });
     });
+
+    // Recent transactions from real Enrollment payments
+    const realTransactions = [];
+    enrollments.forEach((e) => {
+      (e.payments || []).forEach((p) => {
+        realTransactions.push({
+          _id: p._id,
+          type: 'credit',
+          amount: p.amount || 0,
+          title: `${e.clientName} — ${e.planName} (${p.mode || 'UPI'})`,
+          status: 'Success',
+          createdAt: p.date || e.createdAt,
+        });
+      });
+    });
+    realTransactions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     res.json({
       success: true,
       summary: {
         totalRevenue,
-        totalBookings: bookings.length,
-        completedBookings,
+        totalBookings: enrollments.length,
+        completedBookings: completedSessions,
         totalCustomers: customers.length,
         totalTherapists: therapists.length,
         activeTherapists: therapists.filter((t) => t.isActive).length,
         totalCalls: callLogs.length,
         totalCallMinutes: Math.round(totalCallSeconds / 60)
       },
-      therapistBreakdown: Object.values(therapistMap).sort((a, b) => b.revenue - a.revenue),
-      recentTransactions: transactions
+      therapistBreakdown: Object.values(therapistMap).sort((a, b) => b.bookings - a.bookings),
+      recentTransactions: realTransactions.slice(0, 30)
     });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

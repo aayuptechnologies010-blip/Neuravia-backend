@@ -4,6 +4,7 @@ const Booking = require('../models/Booking');
 const Enquiry = require('../models/Enquiry');
 const Therapist = require('../models/Therapist');
 const Plan = require('../models/Plan');
+const Enrollment = require('../models/Enrollment');
 const { protectAdmin } = require('../middleware/auth');
 
 // Default fallback categories
@@ -45,16 +46,15 @@ async function generateAnalyticsData() {
   let therapistBreakdown = [];
 
   try {
-    totalBookings = await Booking.countDocuments();
+    totalBookings = await Enrollment.countDocuments();
     totalEnquiries = await Enquiry.countDocuments();
     totalTherapists = await Therapist.countDocuments();
     totalPlans = await Plan.countDocuments();
 
-    const revenueAgg = await Booking.aggregate([
-      { $match: { status: { $ne: 'Cancelled' } } },
-      { $group: { _id: null, total: { $sum: '$amount' } } }
+    const revenueAgg = await Enrollment.aggregate([
+      { $group: { _id: null, total: { $sum: '$paidAmount' } } }
     ]);
-    totalRevenue = revenueAgg.length > 0 ? revenueAgg[0].total : (totalBookings * 499);
+    totalRevenue = revenueAgg.length > 0 ? revenueAgg[0].total : 0;
 
     recentBookings = await Booking.find().sort({ createdAt: -1 }).limit(6);
     recentEnquiries = await Enquiry.find().sort({ createdAt: -1 }).limit(6);
