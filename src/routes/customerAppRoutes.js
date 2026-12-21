@@ -580,19 +580,24 @@ router.post('/book-therapist', protectCustomer, async (req, res) => {
   }
 });
 
+const Enrollment = require('../models/Enrollment');
+
 // @route   GET /api/customer/admin/reports
 // @desc    Admin Panel: Real dynamic analytics & reports from MongoDB
 router.get('/admin/reports', async (req, res) => {
   try {
-    const [bookings, customers, therapists, callLogs, transactions] = await Promise.all([
+    const [bookings, customers, therapists, callLogs, transactions, enrollments] = await Promise.all([
       Booking.find().sort({ createdAt: -1 }),
       Customer.find().select('name phone walletBalance remainingPlanSessions createdAt'),
       Therapist.find().select('name title rating totalReviews isActive'),
       CallLog.find().sort({ createdAt: -1 }),
-      WalletTransaction.find().sort({ createdAt: -1 }).limit(30)
+      WalletTransaction.find().sort({ createdAt: -1 }).limit(30),
+      Enrollment.find().select('paidAmount remainingAmount')
     ]);
 
-    const totalRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+    const bookingRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+    const enrollmentRevenue = enrollments.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
+    const totalRevenue = bookingRevenue + enrollmentRevenue;
     const completedBookings = bookings.filter((b) => b.status === 'Completed').length;
     const totalCallSeconds = callLogs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0);
 
@@ -638,19 +643,24 @@ router.get('/admin/customers', async (req, res) => {
   }
 });
 
+const Enrollment = require('../models/Enrollment');
+
 // @route   GET /api/customer/admin/reports
 // @desc    Admin Panel: Real dynamic analytics & reports from MongoDB
 router.get('/admin/reports', async (req, res) => {
   try {
-    const [bookings, customers, therapists, callLogs, transactions] = await Promise.all([
+    const [bookings, customers, therapists, callLogs, transactions, enrollments] = await Promise.all([
       Booking.find().sort({ createdAt: -1 }),
       Customer.find().select('name phone walletBalance remainingPlanSessions createdAt'),
       Therapist.find().select('name title rating totalReviews isActive'),
       CallLog.find().sort({ createdAt: -1 }),
-      WalletTransaction.find().sort({ createdAt: -1 }).limit(30)
+      WalletTransaction.find().sort({ createdAt: -1 }).limit(30),
+      Enrollment.find().select('paidAmount remainingAmount')
     ]);
 
-    const totalRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+    const bookingRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
+    const enrollmentRevenue = enrollments.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
+    const totalRevenue = bookingRevenue + enrollmentRevenue;
     const completedBookings = bookings.filter((b) => b.status === 'Completed').length;
     const totalCallSeconds = callLogs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0);
 
