@@ -595,9 +595,8 @@ router.get('/admin/reports', async (req, res) => {
       Enrollment.find().select('paidAmount remainingAmount')
     ]);
 
-    const bookingRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
     const enrollmentRevenue = enrollments.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
-    const totalRevenue = bookingRevenue + enrollmentRevenue;
+    const totalRevenue = enrollmentRevenue;
     const completedBookings = bookings.filter((b) => b.status === 'Completed').length;
     const totalCallSeconds = callLogs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0);
 
@@ -658,9 +657,8 @@ router.get('/admin/reports', async (req, res) => {
       Enrollment.find().select('paidAmount remainingAmount')
     ]);
 
-    const bookingRevenue = bookings.reduce((sum, b) => sum + (b.amount || 0), 0);
     const enrollmentRevenue = enrollments.reduce((sum, e) => sum + (e.paidAmount || 0), 0);
-    const totalRevenue = bookingRevenue + enrollmentRevenue;
+    const totalRevenue = enrollmentRevenue;
     const completedBookings = bookings.filter((b) => b.status === 'Completed').length;
     const totalCallSeconds = callLogs.reduce((sum, l) => sum + (l.durationSeconds || 0), 0);
 

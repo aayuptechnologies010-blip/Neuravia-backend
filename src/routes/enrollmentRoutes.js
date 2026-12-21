@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Enrollment = require('../models/Enrollment');
+const Customer = require('../models/Customer');
 
 function parseSessionsCount(planName = '', explicitCount) {
   if (explicitCount && Number(explicitCount) > 0) return Number(explicitCount);
@@ -19,10 +20,13 @@ function parseSessionsCount(planName = '', explicitCount) {
 // GET /api/enrollments — list all enrollments + revenue summary
 router.get('/', async (req, res) => {
   try {
-    const { status, search } = req.query;
+    const { status, search, sessions } = req.query;
     const filter = {};
     if (status && ['Paid', 'Partial', 'Pending'].includes(status)) {
       filter.paymentStatus = status;
+    }
+    if (sessions && Number(sessions) > 0) {
+      filter.totalSessions = Number(sessions);
     }
     if (search && search.trim()) {
       const regex = new RegExp(search.trim(), 'i');
@@ -61,6 +65,12 @@ router.post('/webhook', async (req, res) => {
       clientName,
       mobile,
       email = '',
+      age = '',
+      gender = '',
+      category = '',
+      otherCategory = '',
+      paymentScreenshot = '',
+      submittedAt = '',
       planName = '1 Session',
       totalSessions,
       totalAmount,
@@ -102,12 +112,24 @@ router.post('/webhook', async (req, res) => {
       if (Number(totalAmount) > 0) {
         enrollment.totalAmount = Number(totalAmount);
       }
+      if (age) enrollment.age = age;
+      if (gender) enrollment.gender = gender;
+      if (category) enrollment.category = category;
+      if (otherCategory) enrollment.otherCategory = otherCategory;
+      if (paymentScreenshot) enrollment.paymentScreenshot = paymentScreenshot;
+      if (submittedAt) enrollment.submittedAt = submittedAt;
       await enrollment.save();
     } else {
       enrollment = await Enrollment.create({
         clientName: String(clientName).trim(),
         mobile: String(mobile).trim(),
         email: String(email).trim(),
+        age: String(age).trim(),
+        gender: String(gender).trim(),
+        category: String(category).trim(),
+        otherCategory: String(otherCategory).trim(),
+        paymentScreenshot: String(paymentScreenshot).trim(),
+        submittedAt: String(submittedAt).trim(),
         planName: cleanPlan,
         totalSessions: sessionsCount,
         totalAmount: finalTotalAmt,
@@ -125,6 +147,23 @@ router.post('/webhook', async (req, res) => {
         source: 'Google Form',
       });
     }
+
+    await enrollment.save();
+
+    // Also sync to Customer collection
+    try {
+      await Customer.findOneAndUpdate(
+        { phone: String(mobile).trim() },
+        {
+          $setOnInsert: {
+            name: String(clientName).trim(),
+            phone: String(mobile).trim(),
+            email: String(email).trim(),
+          },
+        },
+        { upsert: true, new: true }
+      );
+    } catch (_) {}
 
     res.status(200).json({ success: true, data: enrollment });
   } catch (err) {
@@ -203,6 +242,34 @@ router.put('/:id', async (req, res) => {
 
     await enrollment.save();
     res.json({ success: true, data: enrollment });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /api/enrollments/deduplicate — clean duplicate payments from repeated sheet syncs
+router.post('/deduplicate', async (req, res) => {
+  try {
+    const all = await Enrollment.find({});
+    let fixedCount = 0;
+    for (const doc of all) {
+      if (!doc.payments || doc.payments.length <= 1) continue;
+      const seen = new Set();
+      const uniquePayments = [];
+      for (const p of doc.payments) {
+        const key = `${p.amount}|${p.note || ''}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          uniquePayments.push(p);
+        }
+      }
+      if (uniquePayments.length !== doc.payments.length) {
+        doc.payments = uniquePayments;
+        await doc.save();
+        fixedCount++;
+      }
+    }
+    res.json({ success: true, fixedCount });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
