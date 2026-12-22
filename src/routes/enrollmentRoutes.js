@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Enrollment = require('../models/Enrollment');
 const Customer = require('../models/Customer');
-const { sendEnrollmentGreetingEmail, sendSessionScheduledEmail } = require('../utils/emailService');
+const Therapist = require('../models/Therapist');
+const { sendEnrollmentGreetingEmail, sendSessionScheduledEmail, sendTherapistSessionEmail } = require('../utils/emailService');
 
 function parseSessionsCount(planName = '', explicitCount) {
   if (explicitCount && Number(explicitCount) > 0) return Number(explicitCount);
@@ -271,14 +272,34 @@ router.put('/:id', async (req, res) => {
           old.date !== s.date ||
           old.time !== s.time;
         if (changed && s.status !== 'Pending') {
-          sendSessionScheduledEmail({
-            to: enrollment.email,
-            clientName: enrollment.clientName,
-            planName: enrollment.planName,
-            session: s,
-          })
-            .then(() => console.log(`[Email] Session #${s.sessionNumber} (${s.status}) sent to ${enrollment.email}`))
-            .catch((e) => console.error('[Email] Schedule error:', e.message));
+          if (enrollment.email) {
+            sendSessionScheduledEmail({
+              to: enrollment.email,
+              clientName: enrollment.clientName,
+              planName: enrollment.planName,
+              session: s,
+            })
+              .then(() => console.log(`[Email] Session #${s.sessionNumber} (${s.status}) sent to ${enrollment.email}`))
+              .catch((e) => console.error('[Email] Schedule error:', e.message));
+          }
+
+          if (s.therapistName) {
+            Therapist.findOne({ name: new RegExp('^' + s.therapistName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') })
+              .select('email name')
+              .then((t) => {
+                if (t && t.email) {
+                  return sendTherapistSessionEmail({
+                    to: t.email,
+                    therapistName: t.name,
+                    clientName: enrollment.clientName,
+                    category: enrollment.category,
+                    planName: enrollment.planName,
+                    session: s,
+                  });
+                }
+              })
+              .catch((e) => console.error('[Email] Therapist notify error:', e.message));
+          }
         }
       }
     }

@@ -55,10 +55,9 @@ function wrapEmailLayout(title, bodyHtml) {
   return `
     <div style="font-family:Arial,sans-serif;background:#f8fafc;padding:24px;">
       <div style="max-width:600px;margin:auto;background:#ffffff;border-radius:14px;border:1px solid #e2e8f0;overflow:hidden;">
-        <div style="background:linear-gradient(90deg,#005b83,#008c91,#54b900);padding:20px 24px;text-align:center;color:#ffffff;">
-          <img src="https://www.theneuravia.com/logo.png" alt="Neuravia Logo" style="width:64px;height:64px;object-fit:contain;background:#fff;border-radius:50%;padding:4px;margin-bottom:8px;" />
-          <h1 style="margin:0;font-size:22px;letter-spacing:0.3px;">Neuravia</h1>
-          <p style="margin:4px 0 0;font-size:12px;opacity:0.95;">${title}</p>
+        <div style="background:#ffffff;padding:20px 24px;text-align:center;border-bottom:3px solid #008c91;">
+          <img src="https://www.theneuravia.com/email-logo.jpg" alt="Neuravia Logo" style="max-width:260px;height:auto;display:block;margin:0 auto 10px;" />
+          <p style="margin:0;font-size:13px;font-weight:bold;color:#083058;">${title}</p>
         </div>
         <div style="padding:24px;color:#0f172a;font-size:14px;line-height:1.6;">
           ${bodyHtml}
@@ -144,8 +143,42 @@ async function sendAdminOtpEmail({ to, otp }) {
   });
 }
 
+async function sendTherapistSessionEmail({ to, therapistName, clientName, category, planName, session }) {
+  if (!to) return;
+
+  const meetBtn = session.meetLink
+    ? `<p style="margin-top:18px;">
+         <a href="${session.meetLink}" style="display:inline-block;background:#16a34a;color:#ffffff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:bold;">Join Google Meet Session</a>
+       </p>`
+    : '';
+
+  const html = wrapEmailLayout(
+    `New Session Assignment — Session #${session.sessionNumber}`,
+    `
+      <p>Dear <strong>${therapistName}</strong>,</p>
+      <p>A session has been <strong>${session.status || 'Scheduled'}</strong> with you. Here are the client and meeting details:</p>
+      <div style="background:#f1f5f9;padding:14px 16px;border-radius:10px;margin:14px 0;font-size:13px;">
+        <p style="margin:4px 0;"><strong>Client:</strong> ${clientName}</p>
+        ${category ? `<p style="margin:4px 0;"><strong>Category:</strong> ${category}</p>` : ''}
+        <p style="margin:4px 0;"><strong>Plan:</strong> ${planName} (Session #${session.sessionNumber})</p>
+        <p style="margin:4px 0;"><strong>Date:</strong> ${session.date || 'TBD'}</p>
+        <p style="margin:4px 0;"><strong>Time:</strong> ${session.time || 'TBD'}</p>
+        ${session.meetLink ? `<p style="margin:4px 0;"><strong>Google Meet:</strong> <a href="${session.meetLink}" style="color:#008c91;">${session.meetLink}</a></p>` : ''}
+      </div>
+      ${meetBtn}
+    `
+  );
+
+  await sendViaBrevo({
+    to,
+    subject: `Session #${session.sessionNumber} with ${clientName} (${session.status || 'Scheduled'}) — Neuravia`,
+    html,
+  });
+}
+
 module.exports = {
   sendEnrollmentGreetingEmail,
   sendSessionScheduledEmail,
+  sendTherapistSessionEmail,
   sendAdminOtpEmail,
 };
