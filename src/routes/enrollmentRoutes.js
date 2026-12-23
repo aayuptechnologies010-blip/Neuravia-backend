@@ -230,7 +230,7 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Enrollment not found' });
     }
 
-    const { sessions, addPayment, totalAmount, clientName, mobile, email, planName, totalSessions } = req.body;
+    const { sessions, addPayment, totalAmount, paidAmount, clientName, mobile, email, planName, totalSessions } = req.body;
 
     if (clientName !== undefined) enrollment.clientName = clientName;
     if (mobile !== undefined) enrollment.mobile = mobile;
@@ -238,6 +238,11 @@ router.put('/:id', async (req, res) => {
     if (planName !== undefined) enrollment.planName = planName;
     if (totalSessions !== undefined) enrollment.totalSessions = Number(totalSessions);
     if (totalAmount !== undefined) enrollment.totalAmount = Number(totalAmount);
+    if (paidAmount !== undefined) {
+      enrollment.payments = Number(paidAmount) > 0
+        ? [{ amount: Number(paidAmount), mode: 'Manual Edit', date: new Date(), note: 'Edited from Admin Panel' }]
+        : [];
+    }
 
     const prevSessions = (enrollment.sessions || []).map((s) => ({
       sessionNumber: s.sessionNumber,
