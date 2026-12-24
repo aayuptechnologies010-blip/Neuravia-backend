@@ -7,7 +7,8 @@ const Notification = require('../models/Notification');
 const { createAndBroadcastNotification, sendNotificationToTherapist } = require('../utils/fcmService');
 const { protectAdmin } = require('../middleware/auth');
 
-// Default initial therapists seeded with all 18 requested fields
+// Default profiles are only used to initialize an empty database. An empty
+// active list later can mean an admin intentionally hid every therapist.
 const defaultTherapists = [
   {
     profilePhoto: 'https://images.unsplash.com/photo-1594824813637-8e6f14ddbd66?auto=format&fit=crop&w=600&q=80',
@@ -136,17 +137,9 @@ const normalizeTherapistData = (body) => {
 // @desc    Get all active therapists (public)
 router.get('/', async (req, res) => {
   try {
-    let therapists = [];
-    try {
-      therapists = await Therapist.find({ isActive: true }).sort({ createdAt: -1 });
-    } catch (e) {}
-
-    if (therapists.length === 0) {
-      try {
-        therapists = await Therapist.insertMany(defaultTherapists);
-      } catch (err) {
-        therapists = defaultTherapists.map((t, idx) => ({ ...t, _id: `seed_${idx + 1}` }));
-      }
+    let therapists = await Therapist.find({ isActive: true }).sort({ createdAt: -1 });
+    if (therapists.length === 0 && (await Therapist.countDocuments()) === 0) {
+      therapists = await Therapist.insertMany(defaultTherapists);
     }
     res.json({ success: true, count: therapists.length, data: therapists });
   } catch (error) {
@@ -158,17 +151,9 @@ router.get('/', async (req, res) => {
 // @desc    Get all therapists including inactive (Admin)
 router.get('/admin/all', protectAdmin, async (req, res) => {
   try {
-    let therapists = [];
-    try {
-      therapists = await Therapist.find().sort({ createdAt: -1 });
-    } catch (e) {}
-
-    if (therapists.length === 0) {
-      try {
-        therapists = await Therapist.insertMany(defaultTherapists);
-      } catch (err) {
-        therapists = defaultTherapists.map((t, idx) => ({ ...t, _id: `seed_${idx + 1}` }));
-      }
+    let therapists = await Therapist.find().sort({ createdAt: -1 });
+    if (therapists.length === 0 && (await Therapist.countDocuments()) === 0) {
+      therapists = await Therapist.insertMany(defaultTherapists);
     }
     res.json({ success: true, count: therapists.length, data: therapists });
   } catch (error) {
