@@ -22,6 +22,34 @@ const adminSchema = new mongoose.Schema({
     type: String,
     default: 'superadmin'
   },
+  allowedPages: {
+    type: [String],
+    default: []
+  },
+  plainPassword: {
+    type: String,
+    default: ''
+  },
+  canChangePassword: {
+    type: Boolean,
+    default: true
+  },
+  loginCount: {
+    type: Number,
+    default: 0
+  },
+  lastLoginAt: {
+    type: Date,
+    default: null
+  },
+  lastActiveAt: {
+    type: Date,
+    default: null
+  },
+  totalActiveMinutes: {
+    type: Number,
+    default: 0
+  },
   avatar: {
     type: String,
     default: ''

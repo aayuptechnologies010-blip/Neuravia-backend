@@ -15,7 +15,7 @@ const generateToken = (id) => {
 
 // @route   POST /api/auth/verify-otp
 // @desc    Verify Admin login OTP
-router.post('/verify-otp', (req, res) => {
+router.post('/verify-otp', async (req, res) => {
   const { email, otp } = req.body;
   if (!email || !otp) {
     return res.status(400).json({ success: false, message: 'Email and OTP are required' });
@@ -32,11 +32,114 @@ router.post('/verify-otp', (req, res) => {
     return res.status(401).json({ success: false, message: 'Invalid OTP' });
   }
   otpStore.delete(String(email).toLowerCase());
+
+  try {
+    await Admin.findByIdAndUpdate(entry.adminPayload.id, {
+      $inc: { loginCount: 1 },
+      $set: { lastLoginAt: new Date(), lastActiveAt: new Date() },
+    });
+  } catch (_) {}
+
   return res.json({
     success: true,
     admin: entry.adminPayload,
     token: entry.token
   });
+});
+
+// @route   POST /api/auth/heartbeat
+// @desc    Track active admin session time (called every 1 min)
+router.post('/heartbeat', protectAdmin, async (req, res) => {
+  try {
+    await Admin.findByIdAndUpdate(req.admin._id, {
+      $inc: { totalActiveMinutes: 1 },
+      $set: { lastActiveAt: new Date() },
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   GET /api/auth/sub-admins
+// @desc    Superadmin: List all sub-admins with activity & password
+router.get('/sub-admins', protectAdmin, async (req, res) => {
+  if (req.admin.role !== 'superadmin') {
+    return res.status(403).json({ success: false, message: 'Access denied' });
+  }
+  try {
+    const list = await Admin.find({ role: { $ne: 'superadmin' } })
+      .select('name email role allowedPages plainPassword loginCount lastLoginAt lastActiveAt totalActiveMinutes createdAt')
+      .sort({ createdAt: -1 });
+    res.json({ success: true, data: list });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   POST /api/auth/sub-admins
+// @desc    Superadmin: Create a new sub-admin
+router.post('/sub-admins', protectAdmin, async (req, res) => {
+  if (req.admin.role !== 'superadmin') {
+    return res.status(403).json({ success: false, message: 'Access denied' });
+  }
+  try {
+    const { name, email, password, allowedPages = [] } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ success: false, message: 'Name, email and password are required' });
+    }
+    const existing = await Admin.findOne({ email: email.toLowerCase() });
+    if (existing) {
+      return res.status(400).json({ success: false, message: 'Admin with this email already exists' });
+    }
+    const sub = await Admin.create({
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
+      password,
+      plainPassword: password,
+      role: 'subadmin',
+      canChangePassword: false,
+      allowedPages: Array.isArray(allowedPages) ? allowedPages : [],
+    });
+    res.status(201).json({ success: true, data: sub });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   PUT /api/auth/sub-admins/:id
+// @desc    Superadmin: Update sub-admin pages or password
+router.put('/sub-admins/:id', protectAdmin, async (req, res) => {
+  if (req.admin.role !== 'superadmin') {
+    return res.status(403).json({ success: false, message: 'Access denied' });
+  }
+  try {
+    const sub = await Admin.findById(req.params.id);
+    if (!sub) return res.status(404).json({ success: false, message: 'Sub-admin not found' });
+    if (req.body.name !== undefined) sub.name = req.body.name;
+    if (Array.isArray(req.body.allowedPages)) sub.allowedPages = req.body.allowedPages;
+    if (req.body.password) {
+      sub.password = req.body.password;
+      sub.plainPassword = req.body.password;
+    }
+    await sub.save();
+    res.json({ success: true, data: sub });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// @route   DELETE /api/auth/sub-admins/:id
+router.delete('/sub-admins/:id', protectAdmin, async (req, res) => {
+  if (req.admin.role !== 'superadmin') {
+    return res.status(403).json({ success: false, message: 'Access denied' });
+  }
+  try {
+    await Admin.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Sub-admin deleted' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // @route   POST /api/auth/login
@@ -71,6 +174,8 @@ router.post('/login', async (req, res) => {
         name: admin.name,
         email: admin.email,
         role: admin.role,
+        allowedPages: admin.allowedPages || [],
+        canChangePassword: admin.canChangePassword !== false,
         avatar: admin.avatar || '',
         phone: admin.phone || '',
         bio: admin.bio || '',
@@ -83,7 +188,10 @@ router.post('/login', async (req, res) => {
         token: generateToken(admin._id)
       });
 
-      const targetEmail = process.env.ENQUIRY_EMAIL || process.env.SMTP_FROM_EMAIL || 'neuravia.support@gmail.com';
+      const targetEmail =
+        admin.role === 'superadmin'
+          ? process.env.ENQUIRY_EMAIL || process.env.SMTP_FROM_EMAIL || admin.email
+          : admin.email;
       await sendAdminOtpEmail({ to: targetEmail, otp });
 
       return res.json({
