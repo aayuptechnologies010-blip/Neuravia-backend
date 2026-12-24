@@ -64,7 +64,7 @@ router.post('/heartbeat', protectAdmin, async (req, res) => {
 // @route   GET /api/auth/sub-admins
 // @desc    Superadmin: List all sub-admins with activity & password
 router.get('/sub-admins', protectAdmin, async (req, res) => {
-  if (req.admin.role !== 'superadmin') {
+  if (req.admin.role === 'subadmin') {
     return res.status(403).json({ success: false, message: 'Access denied' });
   }
   try {
@@ -80,7 +80,7 @@ router.get('/sub-admins', protectAdmin, async (req, res) => {
 // @route   POST /api/auth/sub-admins
 // @desc    Superadmin: Create a new sub-admin
 router.post('/sub-admins', protectAdmin, async (req, res) => {
-  if (req.admin.role !== 'superadmin') {
+  if (req.admin.role === 'subadmin') {
     return res.status(403).json({ success: false, message: 'Access denied' });
   }
   try {
@@ -110,7 +110,7 @@ router.post('/sub-admins', protectAdmin, async (req, res) => {
 // @route   PUT /api/auth/sub-admins/:id
 // @desc    Superadmin: Update sub-admin pages or password
 router.put('/sub-admins/:id', protectAdmin, async (req, res) => {
-  if (req.admin.role !== 'superadmin') {
+  if (req.admin.role === 'subadmin') {
     return res.status(403).json({ success: false, message: 'Access denied' });
   }
   try {
@@ -131,7 +131,7 @@ router.put('/sub-admins/:id', protectAdmin, async (req, res) => {
 
 // @route   DELETE /api/auth/sub-admins/:id
 router.delete('/sub-admins/:id', protectAdmin, async (req, res) => {
-  if (req.admin.role !== 'superadmin') {
+  if (req.admin.role === 'subadmin') {
     return res.status(403).json({ success: false, message: 'Access denied' });
   }
   try {
