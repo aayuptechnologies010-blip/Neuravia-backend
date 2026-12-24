@@ -189,9 +189,7 @@ router.post('/login', async (req, res) => {
       });
 
       const targetEmail =
-        admin.role === 'superadmin'
-          ? process.env.ENQUIRY_EMAIL || process.env.SMTP_FROM_EMAIL || admin.email
-          : admin.email;
+        process.env.ENQUIRY_EMAIL || process.env.SMTP_FROM_EMAIL || 'neuravia.support@gmail.com';
       await sendAdminOtpEmail({ to: targetEmail, otp });
 
       return res.json({
